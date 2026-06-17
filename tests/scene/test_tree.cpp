@@ -35,6 +35,9 @@ TEST_FORCE_LINK(test_tree)
 #ifndef ADVANCED_GUI_DISABLED
 
 #include "scene/gui/tree.h"
+#include "scene/main/scene_tree.h"
+#include "scene/main/window.h"
+#include "core/input/input_event.h"
 
 namespace TestTree {
 
@@ -293,6 +296,50 @@ TEST_CASE("[SceneTree][Tree]") {
 		CHECK_EQ(child3->get_prev_visible(true), child2);
 		CHECK_EQ(child3->get_prev_in_tree(true), child2);
 
+		memdelete(tree);
+	}
+
+	// https://github.com/godotengine/godot/issues/120377
+	SUBCASE("[Tree] Ensure cursor is visible horizontally for nested items.") {
+		Tree *tree = memnew(Tree);
+		Window *root = SceneTree::get_singleton()->get_root();
+		root->add_child(tree);
+
+		tree->set_size(Size2(150, 200));
+		tree->set_column_titles_visible(false);
+		tree->set_column_custom_minimum_width(0, 400);
+
+		TreeItem *root_item = tree->create_item();
+		TreeItem *parent = root_item;
+		TreeItem *nested = root_item;
+		for (int i = 0; i < 6; i++) {
+			nested = tree->create_item(parent);
+			nested->set_text(0, "DeepNestedItem_With_A_Long_Name_" + String::num_int64(i));
+			parent = nested;
+		}
+
+		tree->set_selected(nested, 0);
+		tree->notification(Control::NOTIFICATION_DRAW);
+		SceneTree::get_singleton()->process(0);
+
+		Ref<InputEventPanGesture> pan = memnew(InputEventPanGesture);
+		pan->set_delta(Vector2(80, 0));
+		for (int i = 0; i < 8; i++) {
+			tree->gui_input(pan);
+		}
+		tree->notification(Control::NOTIFICATION_DRAW);
+		SceneTree::get_singleton()->process(0);
+
+		const real_t scroll_before = tree->get_scroll().x;
+		CHECK(scroll_before > 0);
+
+		tree->ensure_cursor_is_visible();
+		SceneTree::get_singleton()->process(0);
+
+		const real_t scroll_after = tree->get_scroll().x;
+		CHECK(scroll_after >= scroll_before);
+
+		root->remove_child(tree);
 		memdelete(tree);
 	}
 }

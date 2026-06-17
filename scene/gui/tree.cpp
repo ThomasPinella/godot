@@ -6160,18 +6160,45 @@ void Tree::ensure_cursor_is_visible() {
 	}
 
 	double delta_h = 0;
-	if (select_mode != SELECT_ROW) { // Cursor always at column 0 in this mode.
+	{
+		const Rect2 content_rect = _get_content_rect();
+		const Rect2 focus = _get_item_focus_rect(selected_item);
 		int x_offset = 0;
-		for (int i = 0; i < selected_col; i++) {
-			x_offset += get_column_width(i);
+		int cell_w = 0;
+		if (focus.has_area()) {
+			x_offset = focus.position.x + h_scroll->get_value() - content_rect.position.x;
+			cell_w = focus.size.width;
+		} else {
+			for (int i = 0; i < selected_col; i++) {
+				x_offset += get_column_width(i);
+			}
+			if (selected_col == 0) {
+				int depth = 0;
+				for (TreeItem *iter = selected_item->parent; iter; iter = iter->parent) {
+					if (iter == root && hide_root) {
+						break;
+					}
+					depth++;
+				}
+				x_offset += theme_cache.item_margin * depth;
+				x_offset += (selected_item->disable_folding || hide_folding) ? theme_cache.h_separation : theme_cache.item_margin;
+			}
+			cell_w = get_column_width(selected_col);
+			if (selected_col == 0) {
+				cell_w -= x_offset;
+			}
 		}
 
-		const int cell_w = get_column_width(selected_col);
 		const int screen_w = area_size.width;
 
 		if (cell_w > screen_w) {
-			delta_h = x_offset - h_scroll->get_value();
-			h_scroll->set_value(x_offset);
+			if (x_offset + cell_w > h_scroll->get_value() + screen_w) {
+				delta_h = x_offset - screen_w + cell_w - h_scroll->get_value();
+				callable_mp((Range *)h_scroll, &Range::set_value).call_deferred(x_offset - screen_w + cell_w);
+			} else if (x_offset < h_scroll->get_value()) {
+				delta_h = x_offset - h_scroll->get_value();
+				h_scroll->set_value(x_offset);
+			}
 		} else if (x_offset + cell_w > h_scroll->get_value() + screen_w) {
 			delta_h = x_offset - screen_w + cell_w - h_scroll->get_value();
 			callable_mp((Range *)h_scroll, &Range::set_value).call_deferred(x_offset - screen_w + cell_w);
